@@ -244,9 +244,40 @@ configure_hysteria() {
         -keyout /etc/hysteria/certs/key.pem \
         -out /etc/hysteria/certs/cert.pem \
         -subj "/CN=${SELECTED_SNI}" -days 3650 > /dev/null 2>&1
-    chmod 600 /etc/hysteria/certs/key.pem
-    chmod 644 /etc/hysteria/certs/cert.pem
-    chown root:root /etc/hysteria/certs/key.pem /etc/hysteria/certs/cert.pem
+    # 按 systemd 服务实际运行账户设置证书权限，避免非 root 服务无法读取私钥
+    local service_user service_group
+    service_user=$(systemctl show -p User --value hysteria-server.service 2>/dev/null)
+    service_group=$(systemctl show -p Group --value hysteria-server.service 2>/dev/null)
+    [[ -n "$service_user" ]] || service_user="root"
+
+    if [[ -z "$service_group" ]]; then
+        if [[ "$service_user" == "root" ]]; then
+            service_group="root"
+        else
+            service_group=$(id -gn "$service_user" 2>/dev/null)
+        fi
+    fi
+
+    if [[ -z "$service_group" ]]; then
+        echo -e "${RED}${ICON_ERROR} 无法确定 Hysteria 服务组，停止配置证书权限。${NC}"
+        exit 1
+    fi
+
+    if [[ "$service_user" == "root" ]]; then
+        chown root:root /etc/hysteria/certs /etc/hysteria/certs/key.pem /etc/hysteria/certs/cert.pem
+        chmod 700 /etc/hysteria/certs
+        chmod 600 /etc/hysteria/certs/key.pem
+        chmod 644 /etc/hysteria/certs/cert.pem
+    else
+        chown "root:${service_group}" /etc/hysteria/certs
+        chmod 750 /etc/hysteria/certs
+        chown "${service_user}:${service_group}" /etc/hysteria/certs/key.pem
+        chmod 600 /etc/hysteria/certs/key.pem
+        chown "root:${service_group}" /etc/hysteria/certs/cert.pem
+        chmod 640 /etc/hysteria/certs/cert.pem
+    fi
+
+    echo -e "${GREEN}${ICON_SUCCESS} TLS 私钥权限已按服务账户 ${service_user}:${service_group} 配置${NC}"
     
     complete_progress "TLS证书生成完成"
 
