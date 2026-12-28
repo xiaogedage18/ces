@@ -130,7 +130,7 @@ Wants=network-online.target
 [Service]
 DynamicUser=yes
 LoadCredential=config.json:/opt/sb-rithmic/config.json
-ExecStart=/opt/sb-rithmic/sing-box run -c %d/config.json
+ExecStart=/opt/sb-rithmic/sing-box run -c ${CREDENTIALS_DIRECTORY}/config.json
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
